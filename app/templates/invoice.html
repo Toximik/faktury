@@ -15,6 +15,13 @@
     @page {
       size: A4 portrait;
       margin: 18mm 20mm 18mm 20mm;
+
+      /* Trade-register notice lives in the bottom page margin, so it can
+         never overlap content (see .page-footer). */
+      @bottom-center {
+        content: element(pagefooter);
+        vertical-align: middle;
+      }
     }
 
     * {
@@ -82,16 +89,16 @@
     /* ═══════════════════════════════════════════════════════════════
        PAGE FOOTER  –  trade register notice
        ═══════════════════════════════════════════════════════════════ */
+    /* A running element: WeasyPrint lifts it out of the flow and repeats it
+       in the @bottom-center margin box of every page. (position: fixed put it
+       inside the content area, where long item tables ran underneath it.)
+       It must come first in <body> to appear from page 1. */
     .page-footer {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
+      position: running(pagefooter);
       text-align: center;
       font-size: 7.5pt;
       color: #9ca3af;
       font-style: italic;
-      padding-bottom: 4mm;
     }
 
     /* ═══════════════════════════════════════════════════════════════
@@ -418,6 +425,13 @@
 
 <body>
 
+  {# ── Page footer (running element, shown in the bottom margin) ── #}
+  {% if supplier.trade_register_date %}
+  <div class="page-footer">
+    Fyzická osoba zapsaná v živnostenském rejstříku od {{ supplier.trade_register_date }}.
+  </div>
+  {% endif %}
+
   {# ── PAID watermark ───────────────────────────────────────────── #}
   {% if invoice.is_paid %}
   <div class="paid-watermark">{{ 'Vráceno' if is_credit else 'Uhrazeno' }}</div>
@@ -609,12 +623,6 @@
   {% if invoice.notes %}
   <div class="notes-block">
     <strong>Poznámka:</strong>&nbsp;{{ invoice.notes }}
-  </div>
-  {% endif %}
-
-  {% if supplier.trade_register_date %}
-  <div class="page-footer">
-    Fyzická osoba zapsaná v živnostenském rejstříku od {{ supplier.trade_register_date }}.
   </div>
   {% endif %}
 
