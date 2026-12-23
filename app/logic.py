@@ -28,6 +28,7 @@ from weasyprint import HTML
 
 from app.config import DEFAULT_BRAND_COLOR
 from app.models import Invoice
+from app.uploads_util import resolve_stored_path
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -378,14 +379,15 @@ def _format_czk(value: Decimal, currency: str = "CZK") -> str:
     return format_money(value, currency)
 
 
-def _image_to_data_uri(path: str | Path) -> str:
-    """Read an image file and return it as an embedded data URI.
+def _image_to_data_uri(stored_path: str | None) -> str:
+    """Read an uploaded image (stored path) and return it as an embedded data URI.
 
     Embedding avoids any WeasyPrint filesystem path resolution issues.
-    Returns an empty string if the file does not exist.
+    Returns an empty string if the file does not exist or lies outside the
+    uploads dir.
     """
-    p = Path(path)
-    if not p.is_file():
+    p = resolve_stored_path(stored_path)
+    if p is None or not p.is_file():
         return ""
     suffix = p.suffix.lower().lstrip(".")
     mime = "jpeg" if suffix in ("jpg", "jpeg") else suffix

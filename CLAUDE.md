@@ -58,7 +58,7 @@ Both dependencies funnel through `resolve_user_from_token` ([app/auth.py](app/au
 
 **CSRF:** a middleware (`csrf_same_origin` in [app/main.py](app/main.py)) requires a same-origin `Origin`/`Referer` for unsafe methods authenticated by cookie. Bearer-token (API) requests are exempt. Tests that POST with the cookie must send `Origin: http://testserver`.
 
-**Uploads:** never trust the client `Content-Type`. Route every upload through `_read_upload_or_413` (size cap, bounded read) + `_content_matches_type` (magic-byte sniff); files are written only under `app/uploads/<user_id>/`.
+**Uploads:** never trust the client `Content-Type`. Route every upload through `_read_upload_or_413` (size cap, bounded read) + `_content_matches_type` (magic-byte sniff); files are written only under `app/uploads/<user_id>/`. Store paths with `uploads_util.to_stored_path` (relative to the uploads dir) and read them only via `resolve_stored_path`, which also accepts old absolute paths and confines the result. Tests get a temp uploads dir automatically (autouse fixture in `tests/conftest.py`).
 
 ### Per-user data isolation
 

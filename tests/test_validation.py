@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from app.auth import validate_password_policy
 from app.logic import (
     cz_account_to_iban,
@@ -303,13 +305,39 @@ def test_upload_rejects_oversize(client, db_engine):
     assert r.status_code == 413
 
 
-def test_upload_accepts_valid_png(client, db_engine):
-    make_user(db_engine, "alice")
+def test_upload_accepts_valid_png(client, db_engine, uploads_dir):
+    uid = make_user(db_engine, "alice")
     _login_cookie(client)
     r = client.post("/ui/ucet/nahrat/logo", headers=ORIGIN,
                     files={"file": ("x.png", PNG, "image/png")},
                     follow_redirects=False)
     assert r.status_code == 303
+    assert (uploads_dir / str(uid) / "logo.png").read_bytes() == PNG
+
+    from app.models import SupplierProfile
+    from sqlmodel import select
+    with Session(db_engine) as s:
+        prof = s.exec(select(SupplierProfile)).first()
+        assert prof.logo_path == f"{uid}/logo.png"   # relative, not absolute
+
+
+@pytest.mark.parametrize("stored", [
+    "1/logo.png",
+    "/weby/old-server/app/app/uploads/1/logo.png",   # previous install dir
+])
+def test_stored_image_path_survives_install_move(uploads_dir, stored):
+    from app.logic import _image_to_data_uri
+    (uploads_dir / "1").mkdir()
+    (uploads_dir / "1" / "logo.png").write_bytes(PNG)
+    assert _image_to_data_uri(stored).startswith("data:image/png;base64,")
+
+
+@pytest.mark.parametrize("stored", [
+    None, "", "/etc/passwd", "../../etc/passwd", "/x/uploads/../../../etc/passwd",
+])
+def test_stored_path_is_confined_to_uploads(stored):
+    from app.uploads_util import resolve_stored_path
+    assert resolve_stored_path(stored) is None
 
 
 # ── ARES lookup (network mocked) ─────────────────────────────────────────────
@@ -497,7 +525,7 @@ def test_expense_create_rejects_scan_magic_mismatch(client, db_engine):
         assert s.exec(select(Expense)).first() is None
 
 
-def test_expense_create_with_valid_scan_stores_attachment(client, db_engine):
+def test_expense_create_with_valid_scan_stores_attachment(client, db_engine, uploads_dir):
     make_user(db_engine, "alice")
     client.post("/login", data={"username": "alice", "password": "password-1234"})
 
@@ -507,15 +535,13 @@ def test_expense_create_with_valid_scan_stores_attachment(client, db_engine):
                     files={"scan": ("scan.png", PNG, "image/png")})
     assert r.status_code == 303
 
-    from pathlib import Path
     from app.models import Expense
     from sqlmodel import select
     with Session(db_engine) as s:
         exp = s.exec(select(Expense)).first()
         assert exp.attachment_path
-        path = Path(exp.attachment_path)
+        path = uploads_dir / exp.attachment_path
         assert path.is_file() and path.read_bytes() == PNG
-    path.unlink()  # keep the real uploads dir clean
 
 
 def test_expense_edit_rejects_bad_amount(client, db_engine):

@@ -71,16 +71,16 @@ def export_user(session: Session, user: User) -> bytes:
     files_to_add: dict[str, Path] = {}  # archive ref → source path (deduped)
 
     def _ref(stored_path: Optional[str]) -> Optional[str]:
-        """Turn an absolute uploads path into an archive ref, registering the file.
+        """Turn a stored uploads path into an archive ref, registering the file.
 
         Returns None when the path is empty, lives outside the user's uploads
         dir, or no longer exists on disk.
         """
-        if not stored_path:
+        src = uploads_util.resolve_stored_path(stored_path)
+        if src is None:
             return None
-        src = Path(stored_path)
         try:
-            rel = src.resolve().relative_to(user_dir)
+            rel = src.relative_to(user_dir)
         except (ValueError, OSError):
             return None
         if not src.is_file():
@@ -324,7 +324,7 @@ def _restore_file(
     written: list[Path],
     dest_rel: Optional[str] = None,
 ) -> Optional[str]:
-    """Write an archive file under the target user's uploads dir; return its path."""
+    """Write an archive file under the target user's uploads dir; return its stored path."""
     if not ref:
         return None
     if ref not in file_bytes:
@@ -339,7 +339,7 @@ def _restore_file(
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(file_bytes[ref])
     written.append(dest)
-    return str(dest)
+    return uploads_util.to_stored_path(dest)
 
 
 def _restore_rows(

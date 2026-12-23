@@ -149,8 +149,8 @@ def test_export_import_roundtrip(db_engine, uploads):
         assert snap["name"] == "Jan Novák"
 
         # snapshot image path remapped under the target dir and file restored
-        assert str(uploads / str(tgt_id)) in snap["logo_path"]
-        assert Path(snap["logo_path"]).read_bytes() == PNG
+        assert snap["logo_path"] == f"{tgt_id}/logo.png"
+        assert (uploads / snap["logo_path"]).read_bytes() == PNG
 
         # profile images restored
         prof = s.exec(
@@ -158,13 +158,13 @@ def test_export_import_roundtrip(db_engine, uploads):
         ).first()
         assert prof.name == "Jan Novák"
         assert prof.trade_register_date == date(2020, 1, 15)
-        assert Path(prof.logo_path).read_bytes() == PNG
-        assert Path(prof.stamp_path).read_bytes() == PNG
+        assert (uploads / prof.logo_path).read_bytes() == PNG
+        assert (uploads / prof.stamp_path).read_bytes() == PNG
 
         # expense scan restored under the new expense id
         scanned = [e for e in expenses if e.attachment_path]
         assert len(scanned) == 1
-        assert Path(scanned[0].attachment_path).read_bytes() == PDF
+        assert (uploads / scanned[0].attachment_path).read_bytes() == PDF
         assert f"expenses/{scanned[0].id}.pdf" in scanned[0].attachment_path.replace("\\", "/")
 
 

@@ -20,6 +20,35 @@ from pathlib import Path
 APP_DIR = Path(__file__).resolve().parent
 UPLOADS_DIR = APP_DIR / "uploads"
 
+
+def to_stored_path(path: Path) -> str:
+    """Return the DB form of a file under UPLOADS_DIR: relative, e.g. ``1/logo.png``.
+
+    Relative paths keep working when the install directory moves.
+    """
+    return path.resolve().relative_to(UPLOADS_DIR.resolve()).as_posix()
+
+
+def resolve_stored_path(stored: str | None) -> Path | None:
+    """Turn a stored upload path into a path on disk, or None if unusable.
+
+    Older rows (and frozen invoice snapshots) hold absolute paths, possibly from
+    a previous install directory; for those only the part after ``/uploads/``
+    counts. The result is always confined to UPLOADS_DIR. It may not exist.
+    """
+    if not stored:
+        return None
+    base = UPLOADS_DIR.resolve()
+    path = Path(stored)
+    if path.is_absolute() and not path.resolve().is_relative_to(base):
+        _, sep, tail = stored.rpartition("/uploads/")
+        if not sep:
+            return None
+        path = Path(tail)
+    full = (base / path).resolve()
+    return full if full != base and full.is_relative_to(base) else None
+
+
 # ── Size caps ─────────────────────────────────────────────────────────────────
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024     # 5 MB – logo / stamp

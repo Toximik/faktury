@@ -20,12 +20,25 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
 
 import app.database as database
+from app import uploads_util
 import app.models  # noqa: F401  – registers tables on SQLModel.metadata
 from app.auth import get_password_hash
 from app.models import SupplierProfile, User
 
 # Same-origin header the CSRF middleware expects for cookie-authenticated writes.
 ORIGIN = {"Origin": "http://testserver"}
+
+
+@pytest.fixture(autouse=True)
+def uploads_dir(tmp_path_factory, monkeypatch):
+    """Redirect uploads to a temp dir in EVERY test.
+
+    Test users get ids 1, 2, …, so writing to the real app/uploads/ would
+    overwrite real users' files (it once destroyed a production logo).
+    """
+    path = tmp_path_factory.mktemp("uploads")
+    monkeypatch.setattr(uploads_util, "UPLOADS_DIR", path)
+    return path
 
 
 @pytest.fixture

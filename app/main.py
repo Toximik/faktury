@@ -67,6 +67,7 @@ from app.logic import (
     get_next_variable_symbol,
     validate_party_bank_and_ico,
 )
+from app import uploads_util
 from app.models import Contact, Expense, Invoice, SupplierProfile, TaxSetting, User
 from app.routers import contacts, expenses, export, invoices
 from app.schemas import Token
@@ -76,7 +77,6 @@ from app.uploads_util import (
     EXT_MAP as _EXT_MAP,
     MAX_IMAGE_BYTES as _MAX_IMAGE_BYTES,
     MAX_SCAN_BYTES as _MAX_SCAN_BYTES,
-    UPLOADS_DIR as _UPLOADS_DIR,
     content_matches_type as _content_matches_type,
 )
 
@@ -93,8 +93,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 # ── Paths ─────────────────────────────────────────────────────────────────────
 
 _APP_DIR = Path(__file__).resolve().parent
-# _UPLOADS_DIR is imported from app.uploads_util (single source of truth).
-_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+# Always read uploads_util.UPLOADS_DIR at call time (tests redirect it).
+uploads_util.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 # ── Application factory ───────────────────────────────────────────────────────
@@ -289,12 +289,12 @@ def serve_upload(
     if owner_id != _user.id and not _user.is_admin:
         raise HTTPException(status_code=404)
 
-    file_path = _UPLOADS_DIR / str(owner_id) / path
-    # Resolve and verify the path is still inside _UPLOADS_DIR (path traversal guard)
+    file_path = uploads_util.UPLOADS_DIR / str(owner_id) / path
+    # Resolve and verify the path is still inside uploads_util.UPLOADS_DIR (path traversal guard)
     try:
         resolved = file_path.resolve()
-        _UPLOADS_DIR.resolve()
-        resolved.relative_to(_UPLOADS_DIR.resolve())
+        uploads_util.UPLOADS_DIR.resolve()
+        resolved.relative_to(uploads_util.UPLOADS_DIR.resolve())
     except ValueError:
         raise HTTPException(status_code=404)
 
@@ -613,6 +613,13 @@ def ui_update_supplier(
 # shares exactly the same defenses.
 
 
+def _unlink_upload(stored: Optional[str]) -> None:
+    """Delete an uploaded file given its stored path (no-op if missing)."""
+    path = uploads_util.resolve_stored_path(stored)
+    if path is not None:
+        path.unlink(missing_ok=True)
+
+
 async def _read_upload_or_413(file: UploadFile, max_bytes: int) -> bytes:
     """Read up to max_bytes (+1 to detect overflow) or raise HTTP 413."""
     data = await file.read(max_bytes + 1)
@@ -645,7 +652,7 @@ async def ui_upload_image(
         raise HTTPException(status_code=400, detail="Obsah souboru neodpovídá uvedenému formátu.")
 
     ext = _EXT_MAP[content_type]
-    user_dir = _UPLOADS_DIR / str(_user.id)
+    user_dir = uploads_util.UPLOADS_DIR / str(_user.id)
     user_dir.mkdir(parents=True, exist_ok=True)
 
     # Remove any old file for this kind (different extension)
@@ -655,10 +662,8 @@ async def ui_upload_image(
     dest = user_dir / f"{kind}.{ext}"
     dest.write_bytes(contents)
 
-    # Stored as an absolute path (moving the install dir breaks it); porting
-    # to another machine goes through backup export/import, which rewrites
-    # uploads paths on restore.
-    stored_path = str(dest)
+    # Stored relative to the uploads dir, so moving the install dir is safe.
+    stored_path = uploads_util.to_stored_path(dest)
 
     supplier = session.exec(
         select(SupplierProfile).where(SupplierProfile.user_id == _user.id)
@@ -694,8 +699,7 @@ def ui_delete_image(
     ).first()
     if supplier:
         path = supplier.logo_path if kind == "logo" else supplier.stamp_path
-        if path:
-            Path(path).unlink(missing_ok=True)
+        _unlink_upload(path)
         if kind == "logo":
             supplier.logo_path = None
         else:
@@ -1436,11 +1440,11 @@ async def ui_create_expense(
     session.refresh(expense)
 
     if scan_data is not None:
-        scan_dir = _UPLOADS_DIR / str(_user.id) / "expenses"
+        scan_dir = uploads_util.UPLOADS_DIR / str(_user.id) / "expenses"
         scan_dir.mkdir(parents=True, exist_ok=True)
         dest = scan_dir / f"{expense.id}.{scan_ext}"
         dest.write_bytes(scan_data)
-        expense.attachment_path = str(dest)
+        expense.attachment_path = uploads_util.to_stored_path(dest)
         session.add(expense)
         session.commit()
 
@@ -1531,14 +1535,14 @@ async def ui_update_expense(
     expense.description = description.strip()
 
     if scan_data is not None:
-        scan_dir = _UPLOADS_DIR / str(_user.id) / "expenses"
+        scan_dir = uploads_util.UPLOADS_DIR / str(_user.id) / "expenses"
         scan_dir.mkdir(parents=True, exist_ok=True)
         # Drop any previous scan (it may have had a different extension).
         for old in scan_dir.glob(f"{expense.id}.*"):
             old.unlink(missing_ok=True)
         dest = scan_dir / f"{expense.id}.{scan_ext}"
         dest.write_bytes(scan_data)
-        expense.attachment_path = str(dest)
+        expense.attachment_path = uploads_util.to_stored_path(dest)
 
     session.add(expense)
     session.commit()
@@ -1569,7 +1573,7 @@ async def ui_upload_expense_scan(
         raise HTTPException(status_code=400, detail="Obsah souboru neodpovídá uvedenému formátu.")
 
     ext = _SCAN_EXT_MAP[content_type]
-    scan_dir = _UPLOADS_DIR / str(_user.id) / "expenses"
+    scan_dir = uploads_util.UPLOADS_DIR / str(_user.id) / "expenses"
     scan_dir.mkdir(parents=True, exist_ok=True)
 
     # Remove any previous scan for this expense
@@ -1579,7 +1583,7 @@ async def ui_upload_expense_scan(
     dest = scan_dir / f"{expense_id}.{ext}"
     dest.write_bytes(data)
 
-    expense.attachment_path = str(dest)
+    expense.attachment_path = uploads_util.to_stored_path(dest)
     session.add(expense)
     session.commit()
 
@@ -1601,7 +1605,7 @@ def ui_delete_expense_scan(
         raise HTTPException(status_code=404)
 
     if expense.attachment_path:
-        Path(expense.attachment_path).unlink(missing_ok=True)
+        _unlink_upload(expense.attachment_path)
         expense.attachment_path = None
         session.add(expense)
         session.commit()
@@ -2117,7 +2121,7 @@ def ui_admin_delete_user(
     # Delete all data belonging to this user
     for expense in session.exec(select(Expense).where(Expense.user_id == target_id)).all():
         if expense.attachment_path:
-            Path(expense.attachment_path).unlink(missing_ok=True)
+            _unlink_upload(expense.attachment_path)
         session.delete(expense)
 
     for inv in session.exec(select(Invoice).where(Invoice.user_id == target_id)).all():
@@ -2132,13 +2136,12 @@ def ui_admin_delete_user(
     if supplier:
         for kind in ("logo", "stamp"):
             path = supplier.logo_path if kind == "logo" else supplier.stamp_path
-            if path:
-                Path(path).unlink(missing_ok=True)
+            _unlink_upload(path)
         session.delete(supplier)
 
     # Remove user upload directory
     import shutil
-    user_upload_dir = _UPLOADS_DIR / str(target_id)
+    user_upload_dir = uploads_util.UPLOADS_DIR / str(target_id)
     if user_upload_dir.exists():
         shutil.rmtree(user_upload_dir, ignore_errors=True)
 
