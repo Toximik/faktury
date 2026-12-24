@@ -30,7 +30,7 @@ def lookup_ares(ico: str, _user: User = Depends(get_current_user)) -> dict:
     """
     err = validate_ico(ico)
     if err:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=err)
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=err)
 
     req = urllib.request.Request(
         _ARES_URL.format(ico=ico),
@@ -74,7 +74,7 @@ def _validate_contact_payload(payload: ContactCreate) -> str:
         iban=payload.bank_iban or "",
     )
     if error:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=error)
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=error)
     return iban
 
 

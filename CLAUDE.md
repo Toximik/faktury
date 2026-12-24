@@ -58,6 +58,8 @@ Both dependencies funnel through `resolve_user_from_token` ([app/auth.py](app/au
 
 **CSRF:** a middleware (`csrf_same_origin` in [app/main.py](app/main.py)) requires a same-origin `Origin`/`Referer` for unsafe methods authenticated by cookie. Bearer-token (API) requests are exempt. Tests that POST with the cookie must send `Origin: http://testserver`.
 
+**Auth before body:** FastAPI parses the request body before auth dependencies run, so `authenticate_before_body` in [app/main.py](app/main.py) rejects unsafe-method requests without a valid session (and non-admins under `/ui/admin/`) first. A new anonymous POST route must be exempted there and given its own body cap.
+
 **Uploads:** never trust the client `Content-Type`. Route every upload through `_read_upload_or_413` (size cap, bounded read) + `_content_matches_type` (magic-byte sniff); files are written only under `app/uploads/<user_id>/`. Store paths with `uploads_util.to_stored_path` (relative to the uploads dir) and read them only via `resolve_stored_path`, which also accepts old absolute paths and confines the result. SQLite reuses ids of deleted users, so every route that creates a user must call `uploads_util.clear_user_uploads` before its commit (`init_db` deliberately does not: after a lost DB it would wipe the master's files). Tests get a temp uploads dir automatically (autouse fixture in `tests/conftest.py`).
 
 ### Per-user data isolation

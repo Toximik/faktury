@@ -1,5 +1,6 @@
 # Web framework
-fastapi==0.115.12
+fastapi==0.168.4
+starlette==1.11.2                # pinned explicitly: security fixes in form parsing and FileResponse
 uvicorn[standard]==0.34.2
 
 # ORM / Database
@@ -10,7 +11,7 @@ alembic==1.14.1                # schema migrations (replaces the old PRAGMA user
 # Auth
 bcrypt==4.3.0                  # Direct bcrypt – passlib is unmaintained and breaks with bcrypt>=4
 python-jose[cryptography]==3.4.0
-python-multipart==0.0.20   # Required for OAuth2 form-based login
+python-multipart==0.0.37   # Required for OAuth2 form-based login
 
 # Templating
 jinja2==3.1.6

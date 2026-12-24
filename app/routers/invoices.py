@@ -94,7 +94,7 @@ def _assert_vat_consistency(supplier: SupplierProfile | None, items: list[LineIt
     is_vat_payer = bool(supplier and (supplier.dic or "").strip())
     if not is_vat_payer and any(item.vat_rate > 0 for item in items):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Neplátce DPH nemůže účtovat DPH – sazba musí být 0. "
                    "Doplňte DIČ v profilu dodavatele, pokud jste plátce DPH.",
         )
@@ -380,7 +380,7 @@ def update_invoice(
     # schema-level validator cannot see.
     if invoice.date_due < invoice.date_issued:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="date_due must not be earlier than date_issued.",
         )
     if payload.payment_method is not None:

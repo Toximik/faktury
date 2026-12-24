@@ -26,6 +26,7 @@ from typing import AsyncGenerator, Optional
 
 from urllib.parse import urlparse
 
+from fastapi.concurrency import run_in_threadpool
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.security import OAuth2PasswordRequestForm
@@ -67,7 +68,7 @@ from app.logic import (
     get_next_variable_symbol,
     validate_party_bank_and_ico,
 )
-from app import uploads_util
+from app import database, uploads_util
 from app.models import Contact, Expense, Invoice, SupplierProfile, TaxSetting, User
 from app.routers import contacts, expenses, export, invoices
 from app.schemas import Token
@@ -134,6 +135,64 @@ async def csrf_same_origin(request: Request, call_next):
                     status_code=status.HTTP_403_FORBIDDEN,
                     content={"detail": "Požadavek z cizího původu byl zablokován (CSRF)."},
                 )
+    return await call_next(request)
+
+
+# ── Authentication before the request body is read ───────────────────────────
+# FastAPI parses the whole body (spooling uploads to /tmp) BEFORE it runs the
+# auth dependencies, so without this guard an anonymous client could fill /tmp.
+# The route dependencies still do the real authorization.
+
+_MAX_LOGIN_BODY_BYTES = 16 * 1024
+_LOGIN_PATHS = {"/login", "/token"}
+_ADMIN_WRITE_PREFIX = "/ui/admin/"
+
+
+def _user_flags_for_token(token: Optional[str]) -> Optional[bool]:
+    """Return None for an invalid token, otherwise the user's is_admin flag."""
+    if not token:
+        return None
+    with Session(database.engine) as session:
+        user = resolve_user_from_token(session, token)
+        return None if user is None else bool(user.is_admin)
+
+
+@app.middleware("http")
+async def authenticate_before_body(request: Request, call_next):
+    # scope["path"] is what the router matches; request.url.path can be
+    # influenced by the Host header.
+    path = request.scope["path"]
+    if request.method in _SAFE_METHODS or path == "/logout":
+        return await call_next(request)
+
+    if path in _LOGIN_PATHS:
+        # Anonymous by nature, so only a small body with a declared size.
+        length = request.headers.get("content-length", "")
+        if not (length.isascii() and length.isdigit()):
+            return JSONResponse(status_code=411, content={"detail": "Content-Length required."})
+        if int(length) > _MAX_LOGIN_BODY_BYTES:
+            return JSONResponse(status_code=413, content={"detail": "Požadavek je příliš velký."})
+        return await call_next(request)
+
+    is_ui = path.startswith("/ui/")
+    token = request.cookies.get("access_token")
+    if not is_ui:  # same precedence as get_current_user
+        scheme, _, value = request.headers.get("authorization", "").partition(" ")
+        if scheme.lower() == "bearer" and value:
+            token = value
+    is_admin = await run_in_threadpool(_user_flags_for_token, token)
+    if is_admin is None:
+        if is_ui:
+            return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content={"detail": "Could not validate credentials"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if path.startswith(_ADMIN_WRITE_PREFIX) and not is_admin:
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN, content={"detail": "Admin only."}
+        )
     return await call_next(request)
 
 
@@ -289,13 +348,15 @@ def serve_upload(
     if owner_id != _user.id and not _user.is_admin:
         raise HTTPException(status_code=404)
 
-    file_path = uploads_util.UPLOADS_DIR / str(owner_id) / path
-    # Resolve and verify the path is still inside uploads_util.UPLOADS_DIR (path traversal guard)
+    # Confine the path to the OWNER's directory, not just UPLOADS_DIR: an encoded
+    # "..%2f<other id>/" would otherwise pass the owner check above and still
+    # read another user's files.
+    owner_dir = (uploads_util.UPLOADS_DIR / str(owner_id)).resolve()
     try:
-        resolved = file_path.resolve()
-        uploads_util.UPLOADS_DIR.resolve()
-        resolved.relative_to(uploads_util.UPLOADS_DIR.resolve())
-    except ValueError:
+        resolved = (owner_dir / path).resolve()
+    except ValueError:  # e.g. embedded NUL byte
+        raise HTTPException(status_code=404)
+    if not resolved.is_relative_to(owner_dir):
         raise HTTPException(status_code=404)
 
     if not resolved.exists() or not resolved.is_file():
@@ -625,7 +686,7 @@ async def _read_upload_or_413(file: UploadFile, max_bytes: int) -> bytes:
     data = await file.read(max_bytes + 1)
     if len(data) > max_bytes:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=f"Soubor je příliš velký (max {max_bytes // (1024 * 1024)} MB).",
         )
     return data
