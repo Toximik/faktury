@@ -18,6 +18,8 @@ from alembic.util.exc import CommandError
 import app.database as database
 import app.models  # noqa: F401  – registers tables on SQLModel.metadata
 
+HEAD_REVISION = "0002_user_session_key"
+
 
 def _alembic_version(engine) -> str | None:
     with engine.connect() as conn:
@@ -42,13 +44,13 @@ def _index_names(engine) -> list[str]:
 
 def test_startup_stamps_alembic_head(client, db_engine):
     """App startup (lifespan → create_db_and_tables) leaves the DB at head."""
-    assert _alembic_version(db_engine) == database._BASELINE_REVISION
+    assert _alembic_version(db_engine) == HEAD_REVISION
 
 
 def test_migrations_are_idempotent(client, db_engine):
     """A second startup on an already-migrated DB is a no-op, not an error."""
     database.create_db_and_tables()
-    assert _alembic_version(db_engine) == database._BASELINE_REVISION
+    assert _alembic_version(db_engine) == HEAD_REVISION
 
 
 def test_fresh_database_is_built_by_alembic(db_engine):
@@ -62,7 +64,7 @@ def test_fresh_database_is_built_by_alembic(db_engine):
         database.engine = engine
         assert _alembic_version(engine) is None
         database.create_db_and_tables()
-        assert _alembic_version(engine) == database._BASELINE_REVISION
+        assert _alembic_version(engine) == HEAD_REVISION
         # Full schema present, including the credit-note columns and the VS index.
         assert {"doc_type", "related_invoice_id"} <= _invoice_columns(engine)
         assert "ix_invoice_user_vs" in _index_names(engine)
@@ -88,7 +90,7 @@ def test_legacy_pragma_db_is_adopted(db_engine):
 
     database.create_db_and_tables()
 
-    assert _alembic_version(db_engine) == database._BASELINE_REVISION
+    assert _alembic_version(db_engine) == HEAD_REVISION
     assert {"doc_type", "related_invoice_id"} <= _invoice_columns(db_engine)
     assert "ix_invoice_user_vs" in _index_names(db_engine)
 
@@ -100,3 +102,33 @@ def test_unknown_revision_refuses_to_start(db_engine):
         conn.commit()
     with pytest.raises(CommandError):
         database.create_db_and_tables()
+
+
+def test_session_key_migration_fills_existing_users(db_engine):
+    """0001 → 0002 keeps users and gives each a distinct random key."""
+    from alembic import command
+    tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+    tmp.close()
+    try:
+        engine = sqlalchemy.create_engine(f"sqlite:///{tmp.name}")
+        database.engine = engine
+        cfg = database._alembic_config()
+        command.upgrade(cfg, "0001_baseline")
+        with engine.begin() as conn:
+            for name in ("master", "bob"):
+                conn.execute(sqlalchemy.text(
+                    "INSERT INTO user (username, hashed_password, is_admin, is_active,"
+                    " token_version) VALUES (:n, 'hash', 0, 1, 7)"), {"n": name})
+        database.create_db_and_tables()
+        with engine.connect() as conn:
+            rows = conn.execute(sqlalchemy.text(
+                "SELECT username, hashed_password, token_version, session_key"
+                " FROM user ORDER BY id")).all()
+        assert [tuple(r[:3]) for r in rows] == [("master", "hash", 7), ("bob", "hash", 7)]
+        assert len({r[3] for r in rows}) == 2 and all(len(r[3]) == 32 for r in rows)
+        assert "ix_user_session_key" in _index_names(engine)
+        command.downgrade(cfg, "0001_baseline")
+        command.upgrade(cfg, "head")
+    finally:
+        database.engine = db_engine
+        os.unlink(tmp.name)

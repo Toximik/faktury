@@ -23,7 +23,7 @@
     <form method="get" action="/faktury" class="flex flex-wrap items-center gap-4">
       <label class="flex items-center gap-2 text-sm text-gray-600">
         Rok
-        <select name="year" onchange="this.form.submit()"
+        <select name="year" data-autosubmit
                 class="border border-gray-300 rounded-md px-2 py-1 text-sm
                        focus:outline-none focus:ring-2 focus:ring-blue-500">
           <option value="" {% if not selected_year %}selected{% endif %}>Vše</option>
@@ -34,7 +34,7 @@
       </label>
       <label class="flex items-center gap-2 text-sm text-gray-600">
         Podle data
-        <select name="date_field" onchange="this.form.submit()"
+        <select name="date_field" data-autosubmit
                 class="border border-gray-300 rounded-md px-2 py-1 text-sm
                        focus:outline-none focus:ring-2 focus:ring-blue-500">
           <option value="issued" {% if date_field == 'issued' %}selected{% endif %}>vystavení</option>

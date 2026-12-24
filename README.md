@@ -71,7 +71,7 @@ setup with Gunicorn, systemd and Nginx, including the backup timer.
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m app.init_db              # creates faktury.db and the "master" user
 .venv/bin/uvicorn app.main:app --reload --port 8000
 .venv/bin/python -m pytest tests/ -q         # test suite

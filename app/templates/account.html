@@ -376,26 +376,6 @@
 
 </div>
 
-<script>
-function czToIban(prefix, number, code) {
-  if (!number || !code) return '';
-  const bban = code.padStart(4, '0') + (prefix || '').padStart(6, '0') + number.padStart(10, '0');
-  const check = 98n - (BigInt(bban + '123500') % 97n);
-  return 'CZ' + String(check).padStart(2, '0') + bban;
-}
-
-function updateIban() {
-  const prefix = document.getElementById('sp_bank_prefix').value.trim();
-  const number = document.getElementById('sp_bank_number').value.trim();
-  const code   = document.getElementById('sp_bank_code').value.trim();
-  if (number && code && /^\d+$/.test(number) && /^\d{4}$/.test(code)) {
-    document.getElementById('sp_bank_iban').value = czToIban(prefix, number, code);
-  }
-}
-
-['sp_bank_prefix', 'sp_bank_number', 'sp_bank_code'].forEach(id => {
-  document.getElementById(id).addEventListener('blur', updateIban);
-});
-</script>
+<script src="{{ static_url('js/iban.js') }}"></script>
 
 {% endblock %}

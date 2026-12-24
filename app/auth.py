@@ -16,13 +16,14 @@ cookie fallback check ourselves and raise a clean 401 when both are absent.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import bcrypt as _bcrypt
+import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
 from sqlmodel import Session, select
 
 from app.config import (
@@ -82,6 +83,19 @@ def validate_password_policy(password: str) -> Optional[str]:
     return None
 
 
+_USERNAME_RE = re.compile(r"[A-Za-z0-9._@+-]{3,64}")
+
+
+def validate_username(username: str) -> Optional[str]:
+    """Return a Czech error string if a NEW username is unacceptable, else None."""
+    if len(username) < 3:
+        return "Uživatelské jméno musí mít alespoň 3 znaky."
+    if not _USERNAME_RE.fullmatch(username):
+        return ("Uživatelské jméno může obsahovat jen písmena bez diakritiky, "
+                "číslice a znaky . _ @ + - (max 64 znaků).")
+    return None
+
+
 # ── JWT helpers ───────────────────────────────────────────────────────────────
 
 def create_access_token_for_user(
@@ -91,10 +105,12 @@ def create_access_token_for_user(
     """Mint a JWT for ``user`` embedding both the 'sub' and 'ver' claims.
 
     The 'ver' claim pins the token to the user's current ``token_version``;
-    bumping that value (on password change or disable) invalidates the token.
+    bumping that value (on password change, logout or disable) invalidates the
+    token. 'sub' is the random, permanent ``session_key`` — never the username
+    or id, which can later belong to a different account.
     """
     return create_access_token(
-        data={"sub": user.username, "ver": user.token_version},
+        data={"sub": user.session_key, "ver": user.token_version},
         expires_delta=expires_delta,
     )
 
@@ -115,8 +131,11 @@ def create_access_token(
 def decode_token(token: str) -> dict:
     """Validate a JWT's signature/expiry and return its payload, or raise 401."""
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-    except JWTError:
+        payload = jwt.decode(
+            token, SECRET_KEY, algorithms=[ALGORITHM],
+            options={"require": ["exp", "sub", "ver"]},
+        )
+    except jwt.InvalidTokenError:
         raise _CREDENTIALS_EXCEPTION
     if not payload.get("sub"):
         raise _CREDENTIALS_EXCEPTION
@@ -136,7 +155,7 @@ def resolve_user_from_token(session: Session, token: str) -> Optional[User]:
     except HTTPException:
         return None
     user: Optional[User] = session.exec(
-        select(User).where(User.username == payload.get("sub"))
+        select(User).where(User.session_key == payload.get("sub"))
     ).first()
     if user is None or not user.is_active:
         return None

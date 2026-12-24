@@ -1,0 +1,5 @@
+-r requirements.txt
+
+# Testing (dev only — not required at runtime)
+pytest==9.1.0
+httpx==0.28.1                  # required by fastapi.testclient (TestClient)

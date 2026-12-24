@@ -50,6 +50,13 @@ def resolve_stored_path(stored: str | None) -> Path | None:
     return full if full != base and full.is_relative_to(base) else None
 
 
+def unlink_upload(stored: str | None) -> None:
+    """Delete an uploaded file given its stored path (no-op if missing)."""
+    path = resolve_stored_path(stored)
+    if path is not None:
+        path.unlink(missing_ok=True)
+
+
 def clear_user_uploads(user_id: int) -> None:
     """Delete whatever is left in a NEW user's uploads dir.
 

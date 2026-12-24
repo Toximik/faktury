@@ -63,7 +63,7 @@
               </a>
               <form method="post"
                     action="/ui/kontakty/{{ c.id }}/smazat"
-                    onsubmit="return confirm('Smazat kontakt {{ c.name }}?\nFaktury tohoto klienta zůstanou zachovány.')">
+                    data-confirm="Smazat kontakt {{ c.name }}?&#10;Faktury tohoto klienta zůstanou zachovány.">
                 <button type="submit"
                         class="text-xs text-red-500 hover:text-red-700 font-medium transition-colors">
                   Smazat

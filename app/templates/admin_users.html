@@ -74,7 +74,7 @@
               </form>
               {# Delete #}
               <form method="post" action="/ui/admin/uzivatele/{{ u.id }}/smazat"
-                    onsubmit="return confirm('Opravdu smazat uživatele {{ u.username }} a všechna jeho data?')">
+                    data-confirm="Opravdu smazat uživatele {{ u.username }} a všechna jeho data?">
                 <button type="submit"
                         class="text-xs font-medium text-red-500 hover:text-red-700 transition-colors">
                   Smazat
@@ -408,14 +408,6 @@
 
 </div>
 
-<script>
-  // Show the new-user fields only when "create new user" is the import target.
-  (function () {
-    const sel = document.getElementById("import_target");
-    const fields = document.getElementById("new_user_fields");
-    function sync() { fields.style.display = sel.value === "__new__" ? "" : "none"; }
-    if (sel && fields) { sel.addEventListener("change", sync); sync(); }
-  })();
-</script>
+<script src="{{ static_url('js/admin_users.js') }}"></script>
 
 {% endblock %}

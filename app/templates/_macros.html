@@ -142,7 +142,7 @@
           {% if not inv.is_paid %}
           <div class="border-t border-gray-100 my-1"></div>
           <form method="post" action="/ui/faktury/{{ inv.id }}/smazat"
-                onsubmit="return confirm('Opravdu smazat {{ 'dobropis' if cn else 'fakturu' }} {{ inv.variable_symbol }}? Číslo v řadě zůstane vynechané, pokud nejde o poslední doklad.')">
+                data-confirm="Opravdu smazat {{ 'dobropis' if cn else 'fakturu' }} {{ inv.variable_symbol }}? Číslo v řadě zůstane vynechané, pokud nejde o poslední doklad.">
             <input type="hidden" name="redirect_to" value="{{ redirect_to }}">
             <button type="submit"
                     class="block w-full text-left px-2.5 py-1.5 text-sm text-red-600
@@ -181,7 +181,7 @@
     <label class="cursor-pointer inline-flex items-center gap-1 py-1 text-xs text-gray-400 hover:text-blue-600 transition-colors" title="Přiložit doklad">
       &#128206;<span class="sm:hidden">přiložit doklad</span>
       <input type="file" name="scan" accept="image/jpeg,image/png,application/pdf"
-             class="hidden" onchange="this.form.submit()">
+             class="hidden" data-autosubmit>
     </label>
   </form>
 {% endif %}
@@ -232,7 +232,7 @@
             Upravit
           </a>
           <form method="post" action="/ui/naklady/{{ exp.id }}/smazat" class="inline"
-                onsubmit="return confirm('Opravdu smazat tento náklad?')">
+                data-confirm="Opravdu smazat tento náklad?">
             <input type="hidden" name="redirect_to" value="{{ redirect_to }}">
             <button type="submit" class="py-1 sm:py-0 text-xs text-red-500 hover:text-red-700 font-medium transition-colors">
               Smazat

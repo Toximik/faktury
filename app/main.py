@@ -39,6 +39,7 @@ from app.auth import (
     get_password_hash,
     resolve_user_from_token,
     validate_password_policy,
+    validate_username,
     verify_password,
 )
 from app.config import (
@@ -107,6 +108,7 @@ app = FastAPI(
     # Disable the interactive docs in production to reduce attack surface.
     docs_url=None if IS_PRODUCTION else "/docs",
     redoc_url=None if IS_PRODUCTION else "/redoc",
+    openapi_url=None if IS_PRODUCTION else "/openapi.json",
     lifespan=lifespan,
 )
 
@@ -484,7 +486,13 @@ def login_with_cookie(
     summary="Clear the session cookie and redirect to login",
     status_code=status.HTTP_303_SEE_OTHER,
 )
-def logout() -> Response:
+def logout(request: Request, session: Session = Depends(get_session)) -> Response:
+    """End the session server-side (on all of the user's devices), not just the cookie."""
+    user = resolve_user_from_token(session, request.cookies.get("access_token") or "")
+    if user is not None:
+        user.token_version += 1
+        session.add(user)
+        session.commit()
     response = RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
     response.delete_cookie("access_token")
     return response
@@ -536,6 +544,9 @@ def ui_update_account(
     # Username change
     new_username = new_username.strip()
     if new_username and new_username != _user.username:
+        username_error = validate_username(new_username)
+        if username_error:
+            return _render(error=username_error)
         existing = session.exec(
             select(User).where(User.username == new_username)
         ).first()
@@ -674,11 +685,7 @@ def ui_update_supplier(
 # shares exactly the same defenses.
 
 
-def _unlink_upload(stored: Optional[str]) -> None:
-    """Delete an uploaded file given its stored path (no-op if missing)."""
-    path = uploads_util.resolve_stored_path(stored)
-    if path is not None:
-        path.unlink(missing_ok=True)
+_unlink_upload = uploads_util.unlink_upload
 
 
 async def _read_upload_or_413(file: UploadFile, max_bytes: int) -> bytes:
@@ -1903,8 +1910,10 @@ def ui_delete_expense(
     expense = session.get(Expense, expense_id)
     if expense is None or expense.user_id != _user.id:
         raise HTTPException(status_code=404, detail="Expense not found.")
+    scan_path = expense.attachment_path
     session.delete(expense)
     session.commit()
+    _unlink_upload(scan_path)
     return RedirectResponse(url=_safe_redirect_target(redirect_to), status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -1986,10 +1995,10 @@ def ui_admin_create_user(
     is_admin: bool = Form(False),
 ) -> Response:
     username = username.strip().lower()
-    if len(username) < 3:
+    username_error = validate_username(username)
+    if username_error:
         return _admin_users_response(
-            request, _user, session,
-            error="Uživatelské jméno musí mít alespoň 3 znaky.", code=422)
+            request, _user, session, error=username_error, code=422)
 
     policy_error = validate_password_policy(password)
     if policy_error:
@@ -2273,10 +2282,10 @@ async def ui_admin_import_backup(
     created_user: Optional[User] = None
     if target == "__new__":
         username = new_username.strip().lower()
-        if len(username) < 3:
+        username_error = validate_username(username)
+        if username_error:
             return _admin_users_response(
-                request, _user, session,
-                error="Uživatelské jméno musí mít alespoň 3 znaky.", code=422)
+                request, _user, session, error=username_error, code=422)
         policy_error = validate_password_policy(new_password)
         if policy_error:
             return _admin_users_response(request, _user, session, error=policy_error, code=422)

@@ -23,7 +23,7 @@ Run everything through the venv (`.venv/`).
 .venv/bin/python -m app.init_db
 
 # Install deps
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements-dev.txt
 ```
 
 Production runs under Gunicorn with UvicornWorker over a Unix socket behind Nginx — see [deploy/SERVER_SETUP.md](deploy/SERVER_SETUP.md) and [deploy/faktury.service](deploy/faktury.service).
@@ -57,6 +57,10 @@ Passwords are bcrypt (direct `bcrypt`, **not** passlib — passlib is unmaintain
 Both dependencies funnel through `resolve_user_from_token` ([app/auth.py](app/auth.py)), which enforces three things on every request: valid signature/expiry, `is_active`, and that the token's `ver` claim matches the user's `token_version`. **Mint tokens only via `create_access_token_for_user`** so the `ver` claim is embedded. Bump `User.token_version` whenever outstanding sessions must die (password change, account disable) — that is the revocation mechanism (there is no server-side session store). Password rules live in one place: `validate_password_policy` (min 12 chars, ≤72 bytes); use it at every site that sets a password.
 
 **CSRF:** a middleware (`csrf_same_origin` in [app/main.py](app/main.py)) requires a same-origin `Origin`/`Referer` for unsafe methods authenticated by cookie. Bearer-token (API) requests are exempt. Tests that POST with the cookie must send `Origin: http://testserver`.
+
+**Sessions:** the JWT `sub` is the random, permanent `User.session_key`, never the username or id (both can be reused). Logout, password change and disable bump `token_version`, which ends the session on all devices.
+
+**No inline JavaScript:** Nginx sends `script-src 'self'`, so inline `<script>` blocks and `on…=` attributes do not run. Put code in `app/static/js/`; use `data-confirm="…"` on forms and `data-autosubmit` on inputs (handled in `base.js`). Set user data through DOM properties, never `innerHTML`.
 
 **Auth before body:** FastAPI parses the request body before auth dependencies run, so `authenticate_before_body` in [app/main.py](app/main.py) rejects unsafe-method requests without a valid session (and non-admins under `/ui/admin/`) first. A new anonymous POST route must be exempted there and given its own body cap.
 

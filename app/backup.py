@@ -38,7 +38,7 @@ from typing import Any, Optional
 from sqlmodel import Session, select
 
 from app import uploads_util
-from app.config import DEFAULT_BRAND_COLOR
+from app.config import BRAND_COLOR_CHOICES, DEFAULT_BRAND_COLOR
 from app.models import Contact, Expense, Invoice, SupplierProfile, User
 from app.uploads_util import (
     MAX_SCAN_BYTES,
@@ -370,7 +370,9 @@ def _restore_rows(
         profile.bank_iban = prof_data.get("bank_iban")
         trd = prof_data.get("trade_register_date")
         profile.trade_register_date = date.fromisoformat(trd) if trd else None
-        profile.brand_color = prof_data.get("brand_color") or DEFAULT_BRAND_COLOR
+        # Interpolated into the PDF's CSS, so only curated values are accepted.
+        color = str(prof_data.get("brand_color") or "").upper()
+        profile.brand_color = color if color in BRAND_COLOR_CHOICES else DEFAULT_BRAND_COLOR
         profile.logo_path = _restore_file(prof_data.get("logo_file"), file_bytes, new_dir, written)
         profile.stamp_path = _restore_file(prof_data.get("stamp_file"), file_bytes, new_dir, written)
         session.add(profile)

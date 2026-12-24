@@ -28,7 +28,7 @@
     <div class="flex flex-wrap gap-2">
       {% if not invoice.is_paid %}
       <form method="post" action="/ui/faktury/{{ invoice.id }}/smazat"
-            onsubmit="return confirm('Opravdu smazat {{ 'dobropis' if is_credit else 'fakturu' }} {{ invoice.variable_symbol }}? Číslo v řadě zůstane vynechané, pokud nejde o poslední doklad.')">
+            data-confirm="Opravdu smazat {{ 'dobropis' if is_credit else 'fakturu' }} {{ invoice.variable_symbol }}? Číslo v řadě zůstane vynechané, pokud nejde o poslední doklad.">
         <input type="hidden" name="redirect_to" value="/faktury">
         <button type="submit"
                 class="px-4 py-2 rounded-md border border-red-200 text-sm font-medium

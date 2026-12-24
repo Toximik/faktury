@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from datetime import date
 from typing import Any, Optional
+from uuid import uuid4
 
 from sqlalchemy import Index
 from sqlmodel import Field, SQLModel
@@ -47,6 +48,12 @@ class User(SQLModel, table=True):
     # checked on every authenticated request, so a stale token is rejected even
     # before its 'exp' lapses.
     token_version: int = Field(default=1)
+
+    # Random, permanent 'sub' claim of issued JWTs. Usernames can be changed and
+    # reused, and SQLite reuses the id of a deleted last row; this never repeats.
+    session_key: str = Field(
+        default_factory=lambda: uuid4().hex, index=True, unique=True, max_length=32
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -44,7 +44,7 @@
 
     <label class="flex flex-col gap-1 text-sm text-gray-600 max-w-full">
       Rok
-      <select name="year" onchange="this.form.submit()"
+      <select name="year" data-autosubmit
               class="max-w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm bg-white
                      focus:outline-none focus:ring-2 focus:ring-blue-500">
         {% for y in years %}
@@ -58,7 +58,7 @@
 
     <label class="flex flex-col gap-1 text-sm text-gray-600 max-w-full">
       Příjmy podle
-      <select name="date_field" onchange="this.form.submit()"
+      <select name="date_field" data-autosubmit
               class="max-w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm bg-white
                      focus:outline-none focus:ring-2 focus:ring-blue-500">
         <option value="paid"   {% if date_field == "paid"   %}selected{% endif %}>data zaplacení</option>
@@ -68,7 +68,7 @@
 
     <label class="flex flex-col gap-1 text-sm text-gray-600 max-w-full">
       Výdaje
-      <select name="expense_mode" onchange="this.form.submit()"
+      <select name="expense_mode" data-autosubmit
               class="max-w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm bg-white
                      focus:outline-none focus:ring-2 focus:ring-blue-500">
         <option value="auto" {% if expense_choice == "auto" %}selected{% endif %}>automaticky (výhodnější)</option>
@@ -80,7 +80,7 @@
     <label class="flex flex-col gap-1 text-sm text-gray-600 max-w-full
                   {% if expense_choice == 'real' %}opacity-40{% endif %}">
       Sazba paušálu
-      <select name="flat_rate" onchange="this.form.submit()"
+      <select name="flat_rate" data-autosubmit
               {% if expense_choice == 'real' %}disabled{% endif %}
               class="max-w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm bg-white
                      focus:outline-none focus:ring-2 focus:ring-blue-500">

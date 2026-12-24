@@ -20,6 +20,7 @@ from app.auth import get_current_user
 from app.database import get_session
 from app.models import Expense, User
 from app.schemas import ExpenseCreate, ExpenseRead
+from app.uploads_util import unlink_upload
 
 router = APIRouter(prefix="/expenses", tags=["expenses"])
 
@@ -81,6 +82,8 @@ def delete_expense(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Expense {expense_id} not found.",
         )
+    scan_path = expense.attachment_path
     session.delete(expense)
     session.commit()
+    unlink_upload(scan_path)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
