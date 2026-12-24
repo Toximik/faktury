@@ -13,6 +13,7 @@ file is trusted or written to disk.
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
@@ -47,6 +48,19 @@ def resolve_stored_path(stored: str | None) -> Path | None:
         path = Path(tail)
     full = (base / path).resolve()
     return full if full != base and full.is_relative_to(base) else None
+
+
+def clear_user_uploads(user_id: int) -> None:
+    """Delete whatever is left in a NEW user's uploads dir.
+
+    SQLite reuses the id of a deleted last user, so files that survived that
+    user (failed delete, restored backup) would otherwise be inherited by the
+    new account. Call only while creating a user, before any file is written.
+    Raises OSError if the files cannot be removed.
+    """
+    user_dir = UPLOADS_DIR / str(int(user_id))
+    if user_dir.exists():
+        shutil.rmtree(user_dir)
 
 
 # ── Size caps ─────────────────────────────────────────────────────────────────

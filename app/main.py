@@ -1947,6 +1947,8 @@ def ui_admin_create_user(
         is_active=True,
     )
     session.add(new_user)
+    session.flush()  # assigns the id; nothing is saved if the cleanup fails
+    uploads_util.clear_user_uploads(new_user.id)
     session.commit()
     session.refresh(new_user)
 
@@ -2228,6 +2230,8 @@ async def ui_admin_import_backup(
             is_active=True,
         )
         session.add(target_user)
+        session.flush()  # assigns the id; nothing is saved if the cleanup fails
+        uploads_util.clear_user_uploads(target_user.id)
         session.commit()
         session.refresh(target_user)
         session.add(SupplierProfile(user_id=target_user.id))
